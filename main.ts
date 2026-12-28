@@ -1,3 +1,6 @@
+// HAMMER & HOUSE entrypoint: hands in the curling game in game/ - a four-end
+// match vs the AI skip, a one-end Quick Match, and the six-shot Last Stone
+// Challenge - as a static offline page plus its dossier and screenshots.
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -19,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+// The game itself lives in game/src (physics, ai, render, challenges);
+// this program only packages it, so the dossier caps below are the whole job.
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
