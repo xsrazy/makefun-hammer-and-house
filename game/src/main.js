@@ -12,6 +12,7 @@ import { draw, VIEW, worldToScreen } from './render.js';
 import { attachInput } from './input.js';
 import { RinkAudio } from './audio.js';
 import { applyShot } from './shots.js';
+import { CHALLENGES, challengeFeedback } from './challenges.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -30,6 +31,8 @@ const state = {
   phase: 'title', paused: false, muted: false, frozen: false,
   time: 0, stones: [], trails: [], particles: [], delivered: null,
   end: 1, totalEnds: 4, extraEnd: false,
+  mode: 'match', stonesPerTeam: 8,
+  challenge: { index: 0, results: [], passed: false },
   score: { you: 0, ai: 0 }, endScores: [], hammer: 'you', turn: 'ai',
   stonesLeft: { you: 8, ai: 8 },
   aim: { angle: 0, power: 0.52, curl: 1 }, aimPoint: null, preview: null,
@@ -76,19 +79,76 @@ function demoSheet() {
   paintTrail(SHEET.hackY, SHEET.teeY - 190, -58, 'ai');
 }
 
-function startMatch() {
+// Three ways in: the full four-end match, a one-end Quick Match with four
+// stones a side, and the Last Stone Challenge - six preset clutch houses,
+// one hammer stone each, instant retry. All three share the same physics,
+// AI and scoring; only the frame around them changes.
+function startMatch(mode = 'match') {
+  state.mode = mode;
+  state.totalEnds = mode === 'quick' ? 1 : 4;
+  state.stonesPerTeam = mode === 'quick' ? 4 : 8;
   state.score = { you: 0, ai: 0 };
   state.endScores = [];
   state.end = 1; state.extraEnd = false;
+  if (mode === 'challenge') { startChallenge(0, true); return; }
   state.hammer = rand() < 0.5 ? 'you' : 'ai';
-  state.commentary = `${TEAMS[state.hammer].name} won the coin toss and takes the hammer.`;
+  state.commentary = mode === 'quick'
+    ? `Quick Match: one end, four stones each. ${TEAMS[state.hammer].name} has the hammer.`
+    : `${TEAMS[state.hammer].name} won the coin toss and takes the hammer.`;
   startEnd();
+}
+
+function startChallenge(index, fresh = false) {
+  if (fresh) state.challenge.results = [];
+  state.mode = 'challenge';
+  state.challenge.index = Math.max(0, Math.min(CHALLENGES.length - 1, index));
+  const scenario = CHALLENGES[state.challenge.index];
+  state.stones = []; state.trails = []; state.particles = [];
+  state.delivered = null; state.currentTrail = null;
+  state.end = state.challenge.index + 1; state.totalEnds = CHALLENGES.length;
+  state.extraEnd = false; state.hammer = 'you'; state.turn = 'you';
+  state.stonesLeft = { you: 1, ai: 0 };
+  state.score = {
+    you: state.challenge.results.filter(Boolean).length,
+    ai: state.challenge.results.filter((r) => r === false).length,
+  };
+  for (const [team, x, y] of scenario.stones) placeStone(team, x, y);
+  paintTrail(SHEET.hackY, SHEET.teeY - 210, 44);
+  paintTrail(SHEET.hackY, SHEET.teeY - 170, -52, 'ai');
+  state.commentary = `${scenario.name}: ${scenario.brief} Goal: ${scenario.goal}.`;
+  say(`LAST STONE ${state.challenge.index + 1}/${CHALLENGES.length} - ${scenario.name}`, 3);
+  beginTurn();
+}
+
+function finishChallenge() {
+  const scenario = CHALLENGES[state.challenge.index];
+  const result = scoreEnd(state.stones);
+  for (const s of result.counting) s.highlight = 1;
+  const passed = scenario.check(result, state.stones, state.delivered);
+  state.challenge.passed = passed;
+  state.challenge.results[state.challenge.index] = passed;
+  state.score = {
+    you: state.challenge.results.filter(Boolean).length,
+    ai: state.challenge.results.filter((r) => r === false).length,
+  };
+  const last = state.challenge.index >= CHALLENGES.length - 1;
+  state.banner = passed ? `${scenario.name}: MADE IT` : `${scenario.name}: MISSED`;
+  state.bannerSub = last
+    ? `Challenge complete: ${state.score.you}/${CHALLENGES.length} made · Enter: run it again · T: menu`
+    : passed
+      ? 'Enter: next shot · R: throw it again · T: menu'
+      : 'R or Enter: instant retry · N: skip shot · T: menu';
+  state.bannerColor = passed ? 'rgba(55,214,122,.95)' : 'rgba(255,110,95,.95)';
+  state.commentary = challengeFeedback(scenario, result, passed);
+  statusEl.textContent = state.commentary;
+  state.phase = 'challengeResult';
+  if (passed) { audio.chime(result.points); audio.cheer(result.points >= 2); }
 }
 
 function startEnd() {
   state.stones = []; state.trails = []; state.particles = [];
   state.delivered = null; state.currentTrail = null;
-  state.stonesLeft = { you: 8, ai: 8 };
+  state.stonesLeft = { you: state.stonesPerTeam, ai: state.stonesPerTeam };
   state.turn = other(state.hammer); // hammer team throws last
   say(state.extraEnd ? 'EXTRA END - winner takes the match' : `END ${state.end} - ${TEAMS[state.hammer].name} has the hammer`, 3);
   beginTurn();
@@ -162,12 +222,20 @@ function settleStone() {
     audio.thud();
   }
   state.commentary = commentary(state.stones, stone, removedReason);
+  // Visual scoring feedback: counting stones glow as soon as the stone
+  // rests, and the commentary names who is counting right now.
+  const live = scoreEnd(state.stones);
+  for (const s of state.stones) s.highlight = live.counting.includes(s) ? 1 : 0;
+  if (live.team && state.stonesLeft.you + state.stonesLeft.ai > 0) {
+    state.commentary += ` Counting: ${TEAMS[live.team].name} ${live.points}.`;
+  }
   statusEl.textContent = state.commentary;
   state.phase = 'settle';
   state.phaseTimer = 1.15;
 }
 
 function finishEnd() {
+  if (state.mode === 'challenge') { finishChallenge(); return; }
   const result = scoreEnd(state.stones);
   for (const s of result.counting) s.highlight = 1;
   const rec = { you: 0, ai: 0, hammer: state.hammer };
@@ -197,7 +265,9 @@ function advanceAfterEnd() {
   const tied = state.score.you === state.score.ai;
   if (state.end >= state.totalEnds && !tied) {
     state.phase = 'over';
-    state.commentary = state.score.you > state.score.ai ? 'You win the match!' : 'The AI skip takes the match.';
+    state.commentary = state.mode === 'quick'
+      ? (state.score.you > state.score.ai ? 'You win the Quick Match!' : 'The AI skip takes the Quick Match.')
+      : state.score.you > state.score.ai ? 'You win the match!' : 'The AI skip takes the match.';
     audio.cheer(state.score.you > state.score.ai);
     return;
   }
@@ -224,7 +294,7 @@ function cameraTarget() {
       const y = state.delivered ? state.delivered.y : 700;
       return { scale: 1.12, cy: Math.max(430, Math.min(1085, y + 185)) };
     }
-    case 'endBanner': return { scale: 1.28, cy: SHEET.teeY - 12 };
+    case 'endBanner': case 'challengeResult': return { scale: 1.28, cy: SHEET.teeY - 12 };
     case 'over': return { scale: 0.82, cy: 980 };
     default: return { scale: 0.8, cy: 800 };
   }
@@ -302,6 +372,23 @@ function screenToWorld(px, py) {
   return { x: (px - VIEW.sheetCx) / s, y: state.camera.cy + (VIEW.h / 2 - py) / s };
 }
 
+function challengeAdvance() {
+  const last = state.challenge.index >= CHALLENGES.length - 1;
+  if (last) { startChallenge(0, true); return; }
+  if (state.challenge.passed) startChallenge(state.challenge.index + 1);
+  else startChallenge(state.challenge.index); // instant retry
+}
+
+function toTitle() {
+  state.mode = 'match'; state.totalEnds = 4; state.stonesPerTeam = 8;
+  state.score = { you: 0, ai: 0 }; state.endScores = []; state.end = 1;
+  state.extraEnd = false; state.hammer = 'you'; state.turn = 'ai';
+  state.stonesLeft = { you: 8, ai: 8 };
+  state.commentary = 'Welcome to the rink. Pick a mode: full match, quick, or last stone.';
+  state.phase = 'title';
+  demoSheet();
+}
+
 const game = {
   isSliding: () => state.phase === 'slide' && state.delivered && state.delivered.team === 'you',
   onMouseMove(px, py) {
@@ -311,11 +398,20 @@ const game = {
     state.aim.angle = Math.max(-0.17, Math.min(0.17, Math.atan2(state.aimPoint.x, state.aimPoint.y - SHEET.hackY)));
     refreshPreview();
   },
-  onMouseDown() {
+  onMouseDown(px, py) {
     audio.ensure();
     if (state.paused) return;
-    if (state.phase === 'title') { startMatch(); return; }
-    if (state.phase === 'over') { startMatch(); return; }
+    if (state.phase === 'title') {
+      // Mode buttons drawn by drawTitle (render.js): three cards in a row.
+      if (py >= 452 && py <= 528) {
+        if (px >= 196 && px <= 372) { startMatch('match'); return; }
+        if (px >= 388 && px <= 564) { startMatch('quick'); return; }
+        if (px >= 580 && px <= 756) { startMatch('challenge'); return; }
+      }
+      startMatch('match'); return;
+    }
+    if (state.phase === 'over') { startMatch(state.mode); return; }
+    if (state.phase === 'challengeResult') { challengeAdvance(); return; }
     if (state.phase === 'endBanner') { advanceAfterEnd(); return; }
     if (state.phase === 'aim') { release('you', state.aim.angle, state.aim.power, state.aim.curl); return; }
     if (game.isSliding()) game.onSweepPulse(0.34);
@@ -333,15 +429,31 @@ const game = {
     audio.ensure();
     if (key === 'm') { state.muted = !state.muted; audio.setMuted(state.muted); say(state.muted ? 'Sound off' : 'Sound on', 1.2); return; }
     if (key === 'p') { state.paused = !state.paused; return; }
-    if (key === 'r') { startMatch(); return; }
+    if (key === 't') { toTitle(); return; }
+    if (key === 'r') {
+      if (state.mode === 'challenge' && state.phase !== 'title') startChallenge(state.challenge.index);
+      else startMatch(state.mode);
+      return;
+    }
     if (state.paused) return;
+    if (state.phase === 'title' && (key === '1' || key === '2' || key === '3')) {
+      startMatch(key === '1' ? 'match' : key === '2' ? 'quick' : 'challenge');
+      return;
+    }
+    if (key === 'n' && state.phase === 'challengeResult' && state.challenge.index < CHALLENGES.length - 1) {
+      startChallenge(state.challenge.index + 1); return;
+    }
     if (key === 'enter') {
-      if (state.phase === 'title' || state.phase === 'over') startMatch();
+      if (state.phase === 'title') startMatch('match');
+      else if (state.phase === 'over') startMatch(state.mode);
+      else if (state.phase === 'challengeResult') challengeAdvance();
       else if (state.phase === 'endBanner') advanceAfterEnd();
       return;
     }
     if (key === ' ') {
-      if (state.phase === 'title' || state.phase === 'over') startMatch();
+      if (state.phase === 'title') startMatch('match');
+      else if (state.phase === 'over') startMatch(state.mode);
+      else if (state.phase === 'challengeResult') challengeAdvance();
       else if (state.phase === 'aim') release('you', state.aim.angle, state.aim.power, state.aim.curl);
       else if (game.isSliding()) game.onSweepPulse(0.24);
       return;

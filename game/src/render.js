@@ -48,7 +48,7 @@ export function draw(ctx, state) {
   drawPanel(ctx, state);
   drawMessage(ctx, state);
   if (state.phase === 'title') drawTitle(ctx, state);
-  if (state.phase === 'endBanner') drawBanner(ctx, state);
+  if (state.phase === 'endBanner' || state.phase === 'challengeResult') drawBanner(ctx, state);
   if (state.phase === 'over') drawGameOver(ctx, state);
   if (state.paused) {
     ctx.fillStyle = 'rgba(3,12,24,.55)';
@@ -435,10 +435,14 @@ function drawPanel(ctx, state) {
   ctx.strokeStyle = 'rgba(120,190,255,.45)'; ctx.lineWidth = 1.5; ctx.stroke();
 
   text(ctx, 'HAMMER & HOUSE', x + w / 2, 52, 27, '#ffffff', 'center', 900);
-  text(ctx, 'FOUR-END MATCH vs THE AI SKIP', x + w / 2, 78, 12.5, '#9fd0ff', 'center', 700);
+  const modeLabel = state.mode === 'quick' ? 'QUICK MATCH - ONE END, FOUR STONES'
+    : state.mode === 'challenge' ? 'LAST STONE CHALLENGE - SIX CLUTCH SHOTS'
+    : 'FOUR-END MATCH vs THE AI SKIP';
+  text(ctx, modeLabel, x + w / 2, 78, 12.5, '#9fd0ff', 'center', 700);
 
   // End + hammer bug.
-  const endLabel = state.extraEnd ? 'EXTRA END' : `END ${Math.min(state.end, state.totalEnds)} / ${state.totalEnds}`;
+  const endLabel = state.mode === 'challenge' ? `SHOT ${state.end} / ${state.totalEnds}`
+    : state.extraEnd ? 'EXTRA END' : `END ${Math.min(state.end, state.totalEnds)} / ${state.totalEnds}`;
   ctx.fillStyle = 'rgba(28,95,168,.85)';
   rr(ctx, x + 18, 96, 150, 42, 9); ctx.fill();
   text(ctx, endLabel, x + 93, 118, 21, '#ffffff', 'center', 900);
@@ -448,8 +452,8 @@ function drawPanel(ctx, state) {
   text(ctx, `HAMMER: ${TEAMS[state.hammer].name}`, x + 226, 118, 20, '#ffffff', 'left', 900);
 
   // Big score.
-  text(ctx, 'YOU', x + 78, 168, 17, '#ff8a80', 'center', 900);
-  text(ctx, 'AI', x + w - 78, 168, 17, '#ffd54f', 'center', 900);
+  text(ctx, state.mode === 'challenge' ? 'MADE' : 'YOU', x + 78, 168, 17, '#ff8a80', 'center', 900);
+  text(ctx, state.mode === 'challenge' ? 'MISSED' : 'AI', x + w - 78, 168, 17, '#ffd54f', 'center', 900);
   text(ctx, String(state.score.you), x + 78, 212, 64, '#ffffff', 'center', 900);
   text(ctx, '-', x + w / 2, 212, 44, '#7fb2dd', 'center', 900);
   text(ctx, String(state.score.ai), x + w - 78, 212, 64, '#ffffff', 'center', 900);
@@ -457,7 +461,8 @@ function drawPanel(ctx, state) {
   // Stones remaining as little granite icons.
   for (const [team, cy] of [['you', 262], ['ai', 294]]) {
     text(ctx, TEAMS[team].name, x + 24, cy, 14, team === 'you' ? '#ff8a80' : '#ffd54f', 'left', 900);
-    for (let i = 0; i < 8; i++) {
+    const slots = state.mode === 'challenge' ? 1 : state.stonesPerTeam;
+    for (let i = 0; i < slots; i++) {
       const cx = x + 86 + i * 40;
       const left = i < state.stonesLeft[team];
       ctx.fillStyle = left ? '#eef3f8' : 'rgba(140,170,200,.22)';
@@ -471,6 +476,7 @@ function drawPanel(ctx, state) {
   const turnText = state.phase === 'aim' ? 'YOUR STONE - AIM & RELEASE'
     : state.phase === 'aiAim' ? (state.shotLabel || 'AI IS READING THE ICE...')
     : state.phase === 'slide' ? (state.delivered && state.delivered.team === 'you' ? 'YOUR STONE IS RUNNING - SWEEP!' : (state.shotLabel || 'AI STONE RUNNING'))
+    : state.phase === 'challengeResult' ? (state.challenge.passed ? 'SHOT MADE - ENTER FOR NEXT' : 'MISSED - R FOR INSTANT RETRY')
     : state.phase === 'endBanner' ? 'END COMPLETE'
     : state.phase === 'over' ? 'MATCH COMPLETE' : 'WELCOME TO THE RINK';
   ctx.fillStyle = state.turn === 'you' && state.phase !== 'over' ? 'rgba(229,50,45,.85)' : 'rgba(245,179,1,.85)';
@@ -488,7 +494,7 @@ function drawPanel(ctx, state) {
     wrapText(ctx, state.commentary, x + w / 2, 619, w - 56, 16, '#dff1ff');
   }
   text(ctx, 'Mouse aim · A/D curl · W/S or wheel power · Space release', x + w / 2, 660, 12.5, '#8fb8dd', 'center', 600);
-  text(ctx, 'Sweep: click fast / hammer Space · R restart · P pause · M mute', x + w / 2, 680, 12.5, '#8fb8dd', 'center', 600);
+  text(ctx, 'Sweep: click fast / Space · R restart/retry · T menu · P pause · M mute', x + w / 2, 680, 12.5, '#8fb8dd', 'center', 600);
   ctx.restore();
 }
 
@@ -557,7 +563,7 @@ function drawScoreTable(ctx, state, x, w) {
   ctx.fillStyle = 'rgba(10,40,70,.9)';
   rr(ctx, x + 18, y - 16, w - 36, 62, 9); ctx.fill();
   ctx.strokeStyle = 'rgba(120,190,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
-  text(ctx, 'END', x + 18 + labelW / 2, y, 12, '#9fd0ff', 'center', 900);
+  text(ctx, state.mode === 'challenge' ? 'SHOT' : 'END', x + 18 + labelW / 2, y, 12, '#9fd0ff', 'center', 900);
   for (let i = 0; i < cols; i++) {
     const cx = x + 18 + labelW + colW * i + colW / 2;
     const isCurrent = i + 1 === state.end && state.phase !== 'over';
@@ -570,7 +576,10 @@ function drawScoreTable(ctx, state, x, w) {
     for (let i = 0; i < cols; i++) {
       const cx = x + 18 + labelW + colW * i + colW / 2;
       const rec = state.endScores[i];
-      text(ctx, rec ? String(rec[team]) : '·', cx, ry, 16, '#ffffff', 'center', 800);
+      const mark = state.mode === 'challenge'
+        ? (team === 'you' ? (state.challenge.results[i] === true ? '✓' : state.challenge.results[i] === false ? '✗' : '·') : '·')
+        : rec ? String(rec[team]) : '·';
+      text(ctx, mark, cx, ry, 16, '#ffffff', 'center', 800);
     }
     text(ctx, String(state.score[team]), x + w - 18 - 26, ry, 17, '#ffffff', 'center', 900);
   }
@@ -593,13 +602,13 @@ function drawTitle(ctx, state) {
   ctx.save();
   ctx.fillStyle = 'rgba(4,14,28,.62)';
   ctx.fillRect(0, 0, VIEW.w, VIEW.h);
-  const cx = 478, w = 620, x = cx - w / 2, y = 96;
+  const cx = 478, w = 640, x = cx - w / 2, y = 62;
   ctx.fillStyle = 'rgba(6,24,44,.94)';
-  rr(ctx, x, y, w, 470, 20); ctx.fill();
+  rr(ctx, x, y, w, 596, 20); ctx.fill();
   ctx.strokeStyle = 'rgba(120,190,255,.6)'; ctx.lineWidth = 2; ctx.stroke();
-  drawHammerIcon(ctx, cx - 218, y + 66, 44, '#ffd54f');
-  text(ctx, 'HAMMER & HOUSE', cx + 18, y + 66, 47, '#ffffff', 'center', 900);
-  text(ctx, 'A four-end curling match against the AI skip', cx, y + 108, 19, '#9fd0ff', 'center', 700);
+  drawHammerIcon(ctx, cx - 218, y + 58, 44, '#ffd54f');
+  text(ctx, 'HAMMER & HOUSE', cx + 18, y + 58, 47, '#ffffff', 'center', 900);
+  text(ctx, 'Real curling vs the AI skip - draw, freeze, take out, sweep it home', cx, y + 98, 18, '#9fd0ff', 'center', 700);
   const lines = [
     ['AIM', 'Move the mouse - the dotted line is the true path'],
     ['CURL', 'A / D sets the turn, -2 to +2. Stones bend late!'],
@@ -609,16 +618,30 @@ function drawTitle(ctx, state) {
     ['SCORE', 'Closest to the button counts. Hammer throws last'],
   ];
   lines.forEach(([k, v], i) => {
-    const ly = y + 152 + i * 40;
+    const ly = y + 138 + i * 37;
     ctx.fillStyle = i % 2 ? 'rgba(245,179,1,.92)' : 'rgba(229,50,45,.92)';
-    rr(ctx, x + 42, ly - 15, 104, 30, 8); ctx.fill();
+    rr(ctx, x + 42, ly - 14, 104, 28, 8); ctx.fill();
     text(ctx, k, x + 94, ly + 1, 15, '#ffffff', 'center', 900);
     text(ctx, v, x + 164, ly + 1, 17.5, '#e6f3ff', 'left', 600);
   });
+  // Mode cards. Rects mirror the hit test in main.js onMouseDown.
+  const modes = [
+    ['1', 'FULL MATCH', '4 ends · 8 stones', 'rgba(229,50,45,.95)'],
+    ['2', 'QUICK MATCH', '1 end · 4 stones', 'rgba(28,120,200,.95)'],
+    ['3', 'LAST STONE', '6 clutch shots · retry', 'rgba(245,179,1,.95)'],
+  ];
+  modes.forEach(([key, name, sub, color], i) => {
+    const bx = 196 + i * 192;
+    ctx.fillStyle = color;
+    rr(ctx, bx, 452, 176, 76, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    text(ctx, name, bx + 88, 480, 19, '#ffffff', 'center', 900);
+    text(ctx, sub, bx + 88, 504, 13.5, 'rgba(255,255,255,.92)', 'center', 700);
+    text(ctx, key, bx + 18, 472, 14, 'rgba(255,255,255,.85)', 'center', 900);
+  });
   const pulse = 0.75 + 0.25 * Math.sin(state.time * 4);
-  ctx.fillStyle = `rgba(55,214,122,${pulse})`;
-  rr(ctx, cx - 190, y + 404, 380, 48, 24); ctx.fill();
-  text(ctx, 'CLICK OR PRESS ENTER TO PLAY', cx, y + 429, 19, '#06240f', 'center', 900);
+  text(ctx, 'Click a mode, or press 1 / 2 / 3', cx, y + 506, 16, `rgba(188,217,245,${pulse})`, 'center', 800);
+  text(ctx, 'Counting stones glow after every shot · T returns here anytime', cx, y + 534, 14, '#8fb8dd', 'center', 600);
   ctx.restore();
 }
 
@@ -642,7 +665,10 @@ function drawGameOver(ctx, state) {
   rr(ctx, x, y, w, 420, 20); ctx.fill();
   ctx.strokeStyle = 'rgba(255,213,79,.85)'; ctx.lineWidth = 3; ctx.stroke();
   const won = state.score.you > state.score.ai;
-  text(ctx, won ? 'YOU WIN THE MATCH!' : 'AI TAKES THE MATCH', cx, y + 58, 40, won ? '#7dffb0' : '#ffd54f', 'center', 900);
+  const overTitle = state.mode === 'quick'
+    ? (won ? 'YOU WIN THE QUICK MATCH!' : 'AI TAKES THE QUICK MATCH')
+    : won ? 'YOU WIN THE MATCH!' : 'AI TAKES THE MATCH';
+  text(ctx, overTitle, cx, y + 58, 36, won ? '#7dffb0' : '#ffd54f', 'center', 900);
   text(ctx, `${state.score.you} - ${state.score.ai}`, cx, y + 122, 58, '#ffffff', 'center', 900);
   state.endScores.forEach((rec, i) => {
     const ry = y + 178 + i * 34;

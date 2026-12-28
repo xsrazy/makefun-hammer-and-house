@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/xsrazy/makefun-hammer-and-house/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/xsrazy/makefun-hammer-and-house/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-**HAMMER & HOUSE** - a complete four-end curling match against an AI skip, in one static page. Eight stones per team per end, real draw weight, curl that bends late, sweeping you do with your own mouse hand, takeouts, guards, freezes, the hog-line rule, hammer passing to the team that did not score, and an extra end if it is tied after four.
+**HAMMER & HOUSE** - a complete curling game against an AI skip, in one static page, with three modes: the full four-end match (eight stones per team per end), a one-end Quick Match (four stones each), and the Last Stone Challenge - six preset clutch houses, one hammer stone each, instant retry. Real draw weight, curl that bends late, sweeping you do with your own mouse hand, takeouts, guards, freezes, the hog-line rule, hammer passing to the team that did not score, and an extra end if it is tied.
 
 ![Sweeping a draw into the house](screenshots/1-cover-sweep.jpg)
 
@@ -17,9 +17,14 @@
 | Power | `W` / `S` or the mouse wheel; the white tick on the meter is draw weight to the button, the red end is takeout weight |
 | Release | `Space` or click |
 | Sweep | While your stone runs: click fast, hammer `Space`, or scrub the mouse side to side. Sweeping cuts friction and straightens the line, and leaves a polished brush trail on the ice |
-| Other | `R` restart match, `P` pause, `M` mute |
+| Mode | Title screen: click a mode card, or press `1` full match, `2` quick match, `3` last stone. `T` returns to the menu anytime |
+| Other | `R` restart (instant retry in the challenge), `N` skip a challenge shot, `P` pause, `M` mute |
 
-The camera glides down the sheet with your stone, and the mini-sheet inset always shows the whole sheet, every stone, and the brush trails. The right rail is the broadcast score bug: end, hammer, total score, stones remaining, power/curl/sweep meters, the per-end score table, and one line of commentary after every stone.
+The camera glides down the sheet with your stone, and the mini-sheet inset always shows the whole sheet, every stone, and the brush trails. The right rail is the broadcast score bug: end, hammer, total score, stones remaining, power/curl/sweep meters, the per-end score table, and one line of commentary after every stone. Counting stones glow the moment a stone comes to rest, and the commentary names who is counting, so the score is readable at a glance.
+
+## Last Stone Challenge
+
+Six clutch hammer shots, each a real late-end house with one stone in your hand: Button Draw, Takeout for Two, The Freeze, Double Takeout, Around the Guard, and Hammer for Two. Every objective is checked against the same scoring as the match, plus one rule that forces the named shot - a draw must stay in the house, a double must clear both counters. Miss and `R` rebuilds the exact preset instantly; make it and Enter moves to the next shot. The rail tracks made and missed shots as you go.
 
 ## The AI skip
 
@@ -47,7 +52,7 @@ node serve.ts        # then open the printed local address, game at /game/
 node main.ts         # writes the make.fun dossier (MAKEFUN_OUTPUT_DIR to choose where)
 ```
 
-Deterministic screenshot scenes live at `game/index.html?shot=1` through `?shot=4` (add `&seed=1`); each one builds a real mid-match state - cover sweep, aim preview, end banner, and the tied fourth-end hammer stone.
+Deterministic screenshot scenes live at `game/index.html?shot=1` through `?shot=5` (add `&seed=1`); each one builds a real state - cover sweep, aim preview, end banner, the tied fourth-end hammer stone, and a Last Stone Challenge preset.
 
 ## Layout
 
@@ -57,6 +62,7 @@ Deterministic screenshot scenes live at `game/index.html?shot=1` through `?shot=
 - `game/src/render.js` - broadcast renderer: sheet, house, trails, HUD, inset
 - `game/src/audio.js` - generative WebAudio rink sounds
 - `game/src/input.js` - keyboard/mouse, including scrub-to-sweep
+- `game/src/challenges.js` - the six Last Stone Challenge presets and objectives
 - `game/src/shots.js` - deterministic screenshot scenes
 - `game/src/main.js` - match state machine
 

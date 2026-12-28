@@ -1,4 +1,4 @@
-// shots.js - deterministic screenshot scenes (?shot=1..4&seed=1).
+// shots.js - deterministic screenshot scenes (?shot=1..5&seed=1).
 //
 // Each scene builds a real mid-match state with the game's own stones,
 // trails, HUD and physics, then freezes it so a headless browser can capture
@@ -95,6 +95,29 @@ export function applyShot(state, shot, api) {
     state.commentary = 'Two red counters buried in the four-foot.';
     state.camera = { scale: 1.30, cy: SHEET.teeY - 16 };
     spray(18, SHEET.teeY - 60, 16);
+  } else if (shot === '5') {
+    // Shot 5: Last Stone Challenge, the double takeout preset with the
+    // hammer stone in hand and the objective in the commentary rail.
+    state.mode = 'challenge';
+    state.challenge = { index: 3, results: [true, true, false], passed: false };
+    state.end = 4; state.totalEnds = 6;
+    state.score = { you: 2, ai: 1 };
+    state.endScores = [];
+    state.hammer = 'you'; state.turn = 'you';
+    state.stonesLeft = { you: 1, ai: 0 };
+    placeStone('ai', -20, SHEET.teeY + 10);
+    placeStone('ai', 24, SHEET.teeY + 34);
+    placeStone('you', 66, SHEET.teeY - 30);
+    paintTrail(SHEET.hackY, SHEET.teeY - 200, 40);
+    paintTrail(SHEET.hackY, SHEET.teeY - 150, -48, 'ai');
+    state.phase = 'aim';
+    state.aim = { angle: 0.01, power: 0.82, curl: -1 };
+    state.aimPoint = { x: 0, y: SHEET.teeY };
+    refreshPreview();
+    state.message = 'LAST STONE 4/6 - DOUBLE TAKEOUT';
+    state.messageUntil = Number.POSITIVE_INFINITY;
+    state.commentary = 'DOUBLE TAKEOUT: clear the house completely. Goal: score 1, no AI stone left in the house.';
+    state.camera = { scale: 0.86, cy: 955 };
   } else {
     // Shot 4: the decider. End 4, tied, your hammer stone in hand, the
     // whole match on one draw through the guards.
